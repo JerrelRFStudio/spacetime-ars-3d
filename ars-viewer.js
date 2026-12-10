@@ -55,7 +55,7 @@ const CSS = `
 /* section (inline) chrome */
 .ars-sec{position:absolute;inset:0;pointer-events:none;z-index:3;transition:opacity .3s}
 .ars.is-modal .ars-sec{opacity:0;visibility:hidden}
-.ars-head{position:absolute;left:0;right:0;top:clamp(72px,11vh,120px);margin:0;text-align:center;font-weight:700;text-transform:uppercase;letter-spacing:-.02em;line-height:.9;font-size:clamp(44px,10.4vw,168px);white-space:nowrap}
+.ars-head{position:absolute;left:0;right:0;top:clamp(72px,11vh,120px);margin:0;text-align:center;font-weight:400;text-transform:uppercase;letter-spacing:normal;line-height:1.04;font-size:clamp(44px,10.4vw,168px);white-space:nowrap}
 .ars-tag{position:absolute;top:clamp(72px,11vh,120px)}.ars-tag.l{left:32px}.ars-tag.r{right:32px;text-align:right}
 .ars.has-gl-head .ars-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ars-tag{top:clamp(56px,8vh,92px)!important}
@@ -209,17 +209,17 @@ export function mountARS(root, options = {}) {
       for (let i = 1; i < wds.length; i++) { const d = Math.abs(wds.slice(0, i).join(' ').length - wds.slice(i).join(' ').length); if (d < bd) { bd = d; best = i; } }
       if (wds.length > 1) lines = [wds.slice(0, best).join(' '), wds.slice(best).join(' ')];
     }
-    x.font = `700 100px ${fam}`; if ('letterSpacing' in x) x.letterSpacing = '-2px';
+    x.font = `400 100px ${fam}`; if ('letterSpacing' in x) x.letterSpacing = '0px'; // same Graphie as the site headlines: Regular, normal tracking
     const widest = Math.max(...lines.map(l => x.measureText(l).width));
-    const fs = Math.min(168, 100 * (W * (W < 768 ? 0.88 : 0.86)) / widest), lh = fs * 0.94;
+    const fs = Math.min(168, 100 * (W * (W < 768 ? 0.88 : 0.86)) / widest), lh = fs * 1.04;
     headC.width = Math.ceil(W * DPR); headC.height = Math.ceil((lh * lines.length + fs * 0.14) * DPR);
-    x.font = `700 ${fs * DPR}px ${fam}`; if ('letterSpacing' in x) x.letterSpacing = (-0.02 * fs * DPR) + 'px';
+    x.font = `400 ${fs * DPR}px ${fam}`; if ('letterSpacing' in x) x.letterSpacing = '0px';
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
     lines.forEach((l, i) => x.fillText(l, headC.width / 2, (fs * 0.07 + lh * (i + 0.54)) * DPR));
     headS.w = W; headS.h = lh * lines.length + fs * 0.14; headS.top = clamp(H * 0.11, 72, 120); headS.ok = true;
     headT.needsUpdate = true;
   }
-  (document.fonts && document.fonts.load ? document.fonts.load('700 100px Graphie').catch(() => {}) : Promise.resolve()).then(() => { drawHead(); root.classList.add('has-gl-head'); });
+  (document.fonts && document.fonts.load ? document.fonts.load('400 100px Graphie').catch(() => {}) : Promise.resolve()).then(() => { drawHead(); root.classList.add('has-gl-head'); });
 
   // ---------- assets ----------
   let loaded = 0, total = 1;
