@@ -42,8 +42,9 @@ const CSS = `
 .ars{position:relative;width:100%;height:100vh;height:100svh;min-height:560px;background:#000;color:#fff;overflow:hidden;font-family:var(--ars-font,Graphie,"Helvetica Neue",Arial,sans-serif);-webkit-font-smoothing:antialiased;touch-action:pan-y}
 .ars *{box-sizing:border-box}
 .ars.is-modal{position:fixed;inset:0;height:100%;z-index:2147483000;touch-action:none}
-.ars canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:grab}
-.ars canvas:active{cursor:grabbing}
+.ars canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:default}
+.ars.is-modal canvas{cursor:grab}
+.ars.is-modal canvas:active{cursor:grabbing}
 .ars-veil{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .45s ease;z-index:6}
 .ars.is-ready .ars-veil{opacity:0}.ars.is-switch .ars-veil{opacity:1;transition-duration:.28s}
 .ars-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;font-family:var(--ars-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a;text-align:center;transition:opacity .3s}
@@ -360,7 +361,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     setTimeout(() => {
       state.modal = false; root.classList.remove('is-modal'); document.documentElement.style.overflow = '';
       resize(); setShift(); shift.x = shift.tx; shift.y = shift.ty; state.active = -1; hs.forEach(h => { h.el.classList.remove('on'); h.li.classList.remove('on'); });
-      const hv = homeView(); Object.assign(cur, { az: hv.az + 0.25, el: hv.el, d: hv.d * 1.08 }); cur.t.copy(hv.t); user.yaw = user.pitch = 0; go(hv, 1.6);
+      const hv = homeView(); Object.assign(cur, { az: hv.az, el: hv.el, d: hv.d }); cur.t.copy(hv.t); user.yaw = user.pitch = user.tyaw = user.tpitch = 0; user.zoom = user.tzoom = 1; user.mx = user.my = 0; user.drag = false; tw = 1;
       root.classList.remove('is-switch'); if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
     }, 300);
   }
@@ -371,9 +372,10 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
   nav[1].addEventListener('click', () => select((state.active + 1) % hs.length));
   addEventListener('keydown', e => { if (!state.modal) return; if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') nav[1].click(); if (e.key === 'ArrowLeft') nav[0].click(); });
 
-  // pointer: drag to orbit with inertia. Free 360 in overview, limited and sprung on a feature.
-  canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !state.modal) return; user.drag = true; user.px = e.clientX; user.py = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  // pointer: the inline section is a still view; nothing moves until Launch. In the full-screen view, drag to orbit with inertia: free 360 in overview, limited and sprung on a feature.
+  canvas.addEventListener('pointerdown', e => { if (!state.modal) return; user.drag = true; user.px = e.clientX; user.py = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => {
+    if (!state.modal) { user.mx = user.my = 0; return; }
     const r = canvas.getBoundingClientRect(); user.mx = ((e.clientX - r.left) / r.width - 0.5) * 2; user.my = ((e.clientY - r.top) / r.height - 0.5) * 2;
     if (!user.drag) return; const dx = e.clientX - user.px, dy = e.clientY - user.py; user.px = e.clientX; user.py = e.clientY;
     user.tyaw -= dx * 0.0042; user.tpitch += dy * 0.003;
@@ -400,9 +402,8 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     const kd = 1 - Math.exp(-dt * 6.5);
     user.yaw += (user.tyaw - user.yaw) * kd; user.pitch += (user.tpitch - user.pitch) * kd; user.zoom += (user.tzoom - user.zoom) * kd;
     shift.x += (shift.tx - shift.x) * kd; shift.y += (shift.ty - shift.y) * kd;
-    const time = (now - state.t0) / 1000, drift = reduce ? 0 : Math.sin(time * 0.23) * 0.035, par = reduce || user.drag ? 0 : 1;
-    let sc = 0; if (!state.modal) { const r = root.getBoundingClientRect(); sc = clamp((r.top + r.height / 2 - innerHeight / 2) / innerHeight, -1, 1); }
-    const az = cur.az + user.yaw + drift - user.mx * 0.03 * par + sc * 0.5;
+    const time = (now - state.t0) / 1000, still = !state.modal, drift = reduce || still ? 0 : Math.sin(time * 0.23) * 0.035, par = reduce || user.drag || still ? 0 : 1;
+    const az = cur.az + user.yaw + drift - user.mx * 0.03 * par;
     const el = clamp(cur.el + user.pitch + user.my * 0.012 * par, 0.03, 1.25), d = cur.d * user.zoom;
     camera.position.set(cur.t.x + d * Math.cos(el) * Math.sin(az), cur.t.y + d * Math.sin(el), cur.t.z + d * Math.cos(el) * Math.cos(az));
     camera.lookAt(cur.t);
@@ -420,13 +421,13 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
       v3.copy(h.p).project(camera); const x = (v3.x * 0.5 + 0.5) * W, y = (-v3.y * 0.5 + 0.5) * H;
       const facing = v3.copy(camDir).sub(h.p).normalize().dot(h.nrm);
       const under = state.modal && ((x > W - 96 && y < 110) || (W < 768 ? y > H * 0.58 || y < 120 : x > W - Math.min(W * 0.36, 440) - 64));
-      const vis = facing > 0.08 && x > 10 && x < W - 10 && y > 10 && y < H - 10 && started && !(under && h !== hs[state.active]);
+      const vis = state.modal && facing > 0.08 && x > 10 && x < W - 10 && y > 10 && y < H - 10 && started && !(under && h !== hs[state.active]);
       h.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; h.el.classList.toggle('vis', vis); h.el.classList.toggle('hid', !vis);
     }
   }
   new IntersectionObserver(es => { state.visible = es[0].isIntersecting; cancelAnimationFrame(raf); if (state.visible) { last = performance.now(); raf = requestAnimationFrame(frame); } }, { rootMargin: '200px' }).observe(root);
   resize();
-  ready.then(() => { resize(); const hv = homeView(); Object.assign(cur, { az: hv.az - 0.5, el: hv.el + 0.05, d: hv.d * 1.15 }); cur.t.copy(hv.t); go(hv, 2.4); started = true; root.classList.add('is-ready'); setTimeout(upgrade, 1800); })
+  ready.then(() => { resize(); const hv = homeView(); Object.assign(cur, { az: hv.az, el: hv.el, d: hv.d }); cur.t.copy(hv.t); started = true; root.classList.add('is-ready'); setTimeout(upgrade, 1800); })
        .catch(e => { console.error('[ARS]', e); loadEl.firstElementChild.textContent = '3D view unavailable'; if (cfg.fallback) cfg.fallback(root, e); });
   const shot = (type = 'image/jpeg', q = 0.93) => { composer.render(0); return canvas.toDataURL(type, q); };
   return { open, close, select, shot, renderer, scene, camera, cfg, state, cur };
