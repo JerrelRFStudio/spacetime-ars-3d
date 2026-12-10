@@ -330,7 +330,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     const usable = state.modal ? (a > 1 ? 0.58 : 0.95) : (a > 1 ? 0.74 : 0.95);
     return Math.max(3.55 / Math.tan(hfov * usable), 2.75 / Math.tan(v * (state.modal ? 0.8 : 0.86)));
   }
-  function homeView() { return { t: C.clone().setY(state.modal ? 1.7 : 1.75), az: state.modal ? -0.55 : -0.62, el: state.modal ? 0.2 : 0.13, d: fit() }; }
+  function homeView() { return { t: C.clone().setY(state.modal ? 1.7 : 1.75), az: state.modal ? -0.55 : 0, el: state.modal ? 0.2 : 0.06, d: fit() }; } // the still view on the page is a straight front view; the full-screen view opens at three-quarter
   function go(v, dur = 1.5) {
     from.t.copy(cur.t); from.az = cur.az; from.el = cur.el; from.d = cur.d;
     to.t.copy(v.t.isVector3 ? v.t : new THREE.Vector3(...v.t)); to.el = v.el; to.d = v.d;
