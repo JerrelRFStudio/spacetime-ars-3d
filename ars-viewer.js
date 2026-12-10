@@ -198,7 +198,8 @@ export function mountARS(root, options = {}) {
   const headC = document.createElement('canvas'), headT = new THREE.CanvasTexture(headC); headT.colorSpace = THREE.SRGBColorSpace;
   const headM = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: headT, transparent: true, depthWrite: false, color: new THREE.Color(3.2, 3.2, 3.2) }));
   headM.renderOrder = -5; headM.frustumCulled = false; camera.add(headM); scene.add(camera);
-  const headS = { w: 1, h: 1, top: 0, ok: false };
+  const headS = { w: 1, h: 1, top: 0, cy: 0, ok: false };
+  const HEAD_Y = 3.86; // height on the mast where the headline centres in the still view: about halfway up the antenna, below the white sensors
   function drawHead() {
     const W = state.w, H = state.h; if (!W) return;
     const txt = cfg.headline.toUpperCase(), fam = getComputedStyle(root).fontFamily, x = headC.getContext('2d');
@@ -412,7 +413,9 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
       const D = d + 9, vh = 2 * D * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), vw = vh * camera.aspect;
       headM.visible = headS.ok; headM.material.opacity += ((state.modal ? 0 : 1) - headM.material.opacity) * kd;
       headM.scale.set(vw * headS.w / W, vh * headS.h / H, 1);
-      headM.position.set(shift.x * vw, (0.5 - (headS.top + headS.h / 2) / H) * vh - shift.y * vh, -D);
+      if (W >= 768 && !state.modal && tw >= 1) { camera.updateMatrixWorld(); v3.set(C.x, HEAD_Y, C.z).project(camera); headS.cy = Math.max(headS.h / 2 + 24, (1 - v3.y) / 2 * H); } // follows the mast, so it holds at every screen size
+      const cy = W >= 768 && headS.cy ? headS.cy : headS.top + headS.h / 2; // phones keep the two-line headline at the top of the section
+      headM.position.set(shift.x * vw, (0.5 - cy / H) * vh - shift.y * vh, -D);
     }
     composer.render(dt);
     // hotspots
