@@ -17,9 +17,7 @@ const DEFAULTS = {
   accent: '#e93100',
   title: ['The Robotic Outpost:', 'Autonomous Response Station'],
   headline: 'The Robotic Outpost',
-  caption: 'Explore the station in 3D.',
   launch: 'Launch interactive view',
-  labels: ['ARS · 20 ft', '3D · Interact'],
   light: { warmth: 0.06, exposure: 1.0 },
   // anchor = point on the model (glTF axes, metres). n = outward normal for facing test. view = camera pose when active.
   hotspots: [
@@ -56,11 +54,8 @@ const CSS = `
 .ars-sec{position:absolute;inset:0;pointer-events:none;z-index:3;transition:opacity .3s}
 .ars.is-modal .ars-sec{opacity:0;visibility:hidden}
 .ars-head{position:absolute;left:0;right:0;top:clamp(72px,11vh,120px);margin:0;text-align:center;font-weight:400;text-transform:uppercase;letter-spacing:normal;line-height:1.04;font-size:clamp(44px,10.4vw,168px);white-space:nowrap}
-.ars-tag{position:absolute;top:clamp(72px,11vh,120px)}.ars-tag.l{left:32px}.ars-tag.r{right:32px;text-align:right}
 .ars.has-gl-head .ars-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.ars-tag{top:clamp(56px,8vh,92px)!important}
-.ars-foot{position:absolute;left:32px;right:32px;bottom:36px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
-.ars-cap{font-size:clamp(17px,1.5vw,22px);line-height:1.15;max-width:16em;margin:0;font-weight:500}
+.ars-foot{position:absolute;left:32px;right:32px;bottom:36px;display:flex;justify-content:flex-end;align-items:flex-end;gap:24px}
 .ars-btn{pointer-events:auto;appearance:none;border:0;border-radius:0;background:#fff;color:#000;font:inherit;font-size:14px;font-weight:500;padding:0 28px;height:52px;cursor:pointer;transition:background .2s,color .2s;white-space:nowrap}
 .ars-btn:hover{background:var(--ars-accent);color:#fff}
 /* modal chrome */
@@ -98,7 +93,7 @@ const CSS = `
 .ars-h.on{color:var(--ars-accent)}.ars-h.on span{opacity:1}
 @keyframes arsspin{to{transform:rotate(360deg)}}
 @media (max-width:767px){
- .ars-tag{display:none}.ars-head{top:88px;font-size:13.5vw;white-space:normal;padding:0 16px}
+ .ars-head{top:88px;font-size:13.5vw;white-space:normal;padding:0 16px}
  .ars-foot{left:20px;right:20px;bottom:24px;flex-direction:column;align-items:stretch}.ars-btn{width:100%}
  .ars-ui:before{top:auto;left:0;width:auto;height:62%;background:linear-gradient(0deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.75) 55%,rgba(0,0,0,0) 100%)}
  .ars-panel{left:20px;right:20px;width:auto;top:auto;bottom:88px}.ars-title{font-size:24px;margin:0 0 18px;position:fixed;left:20px;top:26px;right:76px}
@@ -123,8 +118,7 @@ export function mountARS(root, options = {}) {
     <div class="ars-hs"></div>
     <div class="ars-sec">
       <h2 class="ars-head">${cfg.headline}</h2>
-      <div class="ars-tag l ars-mono">${cfg.labels[0]}</div><div class="ars-tag r ars-mono">${cfg.labels[1]}</div>
-      <div class="ars-foot"><p class="ars-cap">${cfg.caption}</p><button class="ars-btn" type="button">${cfg.launch}</button></div>
+      <div class="ars-foot"><button class="ars-btn" type="button">${cfg.launch}</button></div>
     </div>
     <div class="ars-ui" role="dialog" aria-modal="true" aria-label="${cfg.title.join(' ')}">
       <button class="ars-x" type="button" aria-label="Close interactive view">${ARROW('M4 4l10 10M14 4L4 14')}</button>
@@ -416,7 +410,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
       const D = d + 9, vh = 2 * D * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), vw = vh * camera.aspect;
       headM.visible = headS.ok; headM.material.opacity += ((state.modal ? 0 : 1) - headM.material.opacity) * kd;
       headM.scale.set(vw * headS.w / W, vh * headS.h / H, 1);
-      if (W >= 768 && !state.modal && tw >= 1) { camera.updateMatrixWorld(); v3.set(C.x, HEAD_Y, C.z).project(camera); headS.cy = Math.max(headS.top + headS.h / 2, (1 - v3.y) / 2 * H); } // follows the mast; never higher than the default spot, so it clears the corner tags on short screens
+      if (W >= 768 && !state.modal && tw >= 1) { camera.updateMatrixWorld(); v3.set(C.x, HEAD_Y, C.z).project(camera); headS.cy = Math.max(headS.top + headS.h / 2, (1 - v3.y) / 2 * H); } // follows the mast; never higher than the default spot, so it stays clear of the top edge on short screens
       const cy = W >= 768 && headS.cy ? headS.cy : headS.top + headS.h / 2; // phones keep the two-line headline at the top of the section
       headM.position.set(shift.x * vw, (0.5 - cy / H) * vh - shift.y * vh, -D);
     }
