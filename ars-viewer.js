@@ -43,6 +43,8 @@ const CSS = `
 .ars.is-modal{position:fixed;left:0;right:0;top:var(--ars-t,0px);height:var(--ars-h,100%);z-index:2147483000;touch-action:none}
 .ars.is-grow{transition:top .95s cubic-bezier(.65,0,.25,1),height .95s cubic-bezier(.65,0,.25,1)}
 .ars.is-grow .ars-hs{opacity:0}
+.ars.is-modal.is-closing .ars-ui{opacity:0;transition:opacity .3s}
+.ars.is-modal.is-closing .ars-sec{opacity:1;visibility:visible;transition:opacity .45s .35s}
 .ars canvas{position:absolute;left:0;top:0;width:100%;height:var(--ars-vh,100vh);display:block;outline:none;cursor:default;will-change:transform}
 .ars.is-modal canvas{cursor:grab}
 .ars.is-modal canvas:active{cursor:grabbing}
@@ -361,15 +363,17 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     if (!state.modal || busy) return; busy = true;
     const holder = root.parentElement, ph = parseFloat(holder.style.height) || root.offsetHeight;
     const top = Math.round(holder.getBoundingClientRect().top + scrollY), L = window.stLenis;
-    if (L && L.scrollTo) L.scrollTo(top, { immediate: true, force: true }); else scrollTo(0, top);   // behind the full view, line the page up with the section
+    const align = () => { scrollTo(0, top); if (L && L.scrollTo) L.scrollTo(top, { immediate: true, force: true }); };
+    align();                                                                         // behind the full view, line the page up with the section
+    root.classList.add('is-closing');
     root.style.setProperty('--ars-h', innerHeight + 'px'); void root.offsetHeight;
     root.classList.add('is-grow'); root.style.setProperty('--ars-h', ph + 'px');   // shrink back into the page
     state.modal = false; setShift(); state.active = -1; hs.forEach(h => { h.el.classList.remove('on'); h.li.classList.remove('on'); });
     user.yaw = user.pitch = user.tyaw = user.tpitch = 0; user.zoom = user.tzoom = 1; user.mx = user.my = 0; user.drag = false;
     go(homeView(), 1.2);
     setTimeout(() => {
-      root.classList.remove('is-grow', 'is-modal'); root.style.removeProperty('--ars-t'); root.style.removeProperty('--ars-h'); holder.style.height = '';
-      pageLock(false); busy = false; if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+      root.classList.remove('is-grow', 'is-modal', 'is-closing'); root.style.removeProperty('--ars-t'); root.style.removeProperty('--ars-h'); holder.style.height = '';
+      pageLock(false); align(); busy = false; if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
     }, 1000);
   }
   $('.ars-btn').addEventListener('click', () => open(-1));
