@@ -217,7 +217,7 @@ export function mountARS(root, options = {}) {
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
     lines.forEach((l, i) => x.fillText(l, headC.width / 2, (fs * 0.07 + lh * (i + 0.54)) * DPR));
     headS.w = W; headS.h = lh * lines.length + fs * 0.14; headS.top = clamp(H * 0.11, 72, 120); headS.ok = true;
-    headT.needsUpdate = true;
+    headT.needsUpdate = true; kick();
   }
   (document.fonts && document.fonts.load ? document.fonts.load('400 100px Graphie').catch(() => {}) : Promise.resolve()).then(() => { drawHead(); root.classList.add('has-gl-head'); });
 
@@ -294,7 +294,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
             else if (kind === 'normal') { olds.add(m.normalMap); m.normalMap = t; }
             else { olds.add(m.aoMap); m.aoMap = m.roughnessMap = m.metalnessMap = t; }
           }
-          olds.forEach(o => o && o !== t && o.dispose());
+          olds.forEach(o => o && o !== t && o.dispose()); kick();
         } catch (e) { console.warn('[ARS] hi texture skipped', atlas, kind); }
       }
     }
@@ -389,12 +389,15 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
   // ---------- frame ----------
   function resize() {
     const w = root.clientWidth, h = root.clientHeight; if (!w || !h || (w === state.w && h === state.h)) return; state.w = w; state.h = h;
-    renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); setShift(); drawHead();
+    renderer.setSize(w, h, false); composer.setSize(w, h); kick(); camera.aspect = w / h; camera.updateProjectionMatrix(); setShift(); drawHead();
     if (tw >= 1 && state.active < 0) { const hv = homeView(); cur.d = hv.d; }
   }
   new ResizeObserver(resize).observe(root);
   const v3 = new THREE.Vector3(), camDir = new THREE.Vector3();
   let last = performance.now(), raf = 0, started = false;
+  // render on demand: the inline view is a still, so only redraw when the camera, headline or textures change (keeps page scrolling smooth)
+  let dirty = 3, sig = '';
+  function kick() { dirty = 3; }
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -417,7 +420,8 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
       const cy = W >= 768 && headS.cy ? headS.cy : headS.top + headS.h / 2; // phones keep the two-line headline at the top of the section
       headM.position.set(shift.x * vw, (0.5 - cy / H) * vh - shift.y * vh, -D);
     }
-    composer.render(dt);
+    const s = state.modal ? '' : [camera.position.x, camera.position.y, camera.position.z, shift.x, shift.y, headM.material.opacity, headM.position.y, W, H].map(v => v.toFixed(4)).join();
+    if (state.modal || s !== sig || dirty > 0) { composer.render(dt); sig = s; if (dirty > 0) dirty--; }
     // hotspots
     camera.getWorldPosition(camDir);
     for (const h of hs) {
@@ -430,7 +434,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
   }
   new IntersectionObserver(es => { state.visible = es[0].isIntersecting; cancelAnimationFrame(raf); if (state.visible) { last = performance.now(); raf = requestAnimationFrame(frame); } }, { rootMargin: '200px' }).observe(root);
   resize();
-  ready.then(() => { resize(); const hv = homeView(); Object.assign(cur, { az: hv.az, el: hv.el, d: hv.d }); cur.t.copy(hv.t); started = true; root.classList.add('is-ready'); setTimeout(upgrade, 1800); })
+  ready.then(() => { resize(); kick(); const hv = homeView(); Object.assign(cur, { az: hv.az, el: hv.el, d: hv.d }); cur.t.copy(hv.t); started = true; root.classList.add('is-ready'); setTimeout(upgrade, 1800); })
        .catch(e => { console.error('[ARS]', e); loadEl.firstElementChild.textContent = '3D view unavailable'; if (cfg.fallback) cfg.fallback(root, e); });
   const shot = (type = 'image/jpeg', q = 0.93) => { composer.render(0); return canvas.toDataURL(type, q); };
   return { open, close, select, shot, renderer, scene, camera, cfg, state, cur };
