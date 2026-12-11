@@ -37,14 +37,17 @@ const DEFAULTS = {
 };
 
 const CSS = `
-.ars{position:relative;width:100%;height:100vh;height:100svh;min-height:560px;background:#000;color:#fff;overflow:hidden;font-family:var(--ars-font,Graphie,"Helvetica Neue",Arial,sans-serif);-webkit-font-smoothing:antialiased;touch-action:pan-y}
+.ars{position:relative;width:100%;height:84vh;height:84svh;min-height:560px;background:#000;color:#fff;overflow:hidden;font-family:var(--ars-font,Graphie,"Helvetica Neue",Arial,sans-serif);-webkit-font-smoothing:antialiased;touch-action:pan-y}
 .ars *{box-sizing:border-box}
-.ars.is-modal{position:fixed;inset:0;height:100%;z-index:2147483000;touch-action:none}
-.ars canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:default}
+/* full-screen view: the section box itself grows from its place on the page to fill the window (Anduril-style), and shrinks back on close */
+.ars.is-modal{position:fixed;left:0;right:0;top:var(--ars-t,0px);height:var(--ars-h,100%);z-index:2147483000;touch-action:none}
+.ars.is-grow{transition:top .95s cubic-bezier(.65,0,.25,1),height .95s cubic-bezier(.65,0,.25,1)}
+.ars.is-grow .ars-hs{opacity:0}
+.ars canvas{position:absolute;left:0;top:0;width:100%;height:var(--ars-vh,100vh);display:block;outline:none;cursor:default;will-change:transform}
 .ars.is-modal canvas{cursor:grab}
 .ars.is-modal canvas:active{cursor:grabbing}
 .ars-veil{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .45s ease;z-index:6}
-.ars.is-ready .ars-veil{opacity:0}.ars.is-switch .ars-veil{opacity:1;transition-duration:.28s}
+.ars.is-ready .ars-veil{opacity:0}
 .ars-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;font-family:var(--ars-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a;text-align:center;transition:opacity .3s}
 .ars-load i{display:block;width:160px;height:1px;background:#2a2a2a;margin:12px auto 0;position:relative;overflow:hidden}
 .ars-load i:after{content:"";position:absolute;inset:0;background:#fff;transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform .25s}
@@ -60,7 +63,7 @@ const CSS = `
 .ars-btn:hover{background:var(--ars-accent);color:#fff}
 /* modal chrome */
 .ars-ui{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;visibility:hidden;transition:opacity .35s}
-.ars.is-modal .ars-ui{opacity:1;visibility:visible}
+.ars.is-modal .ars-ui{opacity:1;visibility:visible;transition:opacity .45s .35s}
 .ars-ui:before{content:"";position:absolute;top:0;right:0;bottom:0;width:60%;background:linear-gradient(270deg,rgba(0,0,0,.86) 0%,rgba(0,0,0,.66) 48%,rgba(0,0,0,0) 100%)}
 .ars-panel{position:absolute;right:32px;top:40px;width:min(36vw,440px);pointer-events:auto}
 .ars-title{font-size:clamp(26px,2.6vw,40px);line-height:1.08;letter-spacing:-.015em;font-weight:500;margin:0 64px 40px 0}
@@ -192,7 +195,7 @@ export function mountARS(root, options = {}) {
   const headC = document.createElement('canvas'), headT = new THREE.CanvasTexture(headC); headT.colorSpace = THREE.SRGBColorSpace;
   const headM = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: headT, transparent: true, depthWrite: false, color: new THREE.Color(3.2, 3.2, 3.2) }));
   headM.renderOrder = -5; headM.frustumCulled = false; camera.add(headM); scene.add(camera);
-  const headS = { w: 1, h: 1, top: 0, cy: 0, ok: false };
+  const headS = { w: 1, h: 1, cy: 0, ok: false };
   const HEAD_Y = 3.86; // height on the mast where the headline centres in the still view: about halfway up the antenna, below the white sensors
   function drawHead() {
     const W = state.w, H = state.h; if (!W) return;
@@ -210,7 +213,7 @@ export function mountARS(root, options = {}) {
     x.font = `400 ${fs * DPR}px ${fam}`; if ('letterSpacing' in x) x.letterSpacing = '0px';
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
     lines.forEach((l, i) => x.fillText(l, headC.width / 2, (fs * 0.07 + lh * (i + 0.54)) * DPR));
-    headS.w = W; headS.h = lh * lines.length + fs * 0.14; headS.top = clamp(H * 0.11, 72, 120); headS.ok = true;
+    headS.w = W; headS.h = lh * lines.length + fs * 0.14; headS.ok = true;
     headT.needsUpdate = true; kick();
   }
   (document.fonts && document.fonts.load ? document.fonts.load('400 100px Graphie').catch(() => {}) : Promise.resolve()).then(() => { drawHead(); root.classList.add('has-gl-head'); });
@@ -340,25 +343,34 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     go(i < 0 ? homeView() : hsView(hs[i]), 1.6);
   }
   function setShift() { const a = state.w / Math.max(1, state.h); shift.tx = state.modal && a > 1 ? 0.21 : 0; shift.ty = state.modal && a <= 1 ? 0.2 : (!state.modal ? 0.05 : 0); }
-  let lastFocus = null;
+  let lastFocus = null, busy = false;
+  // keep the page still while the full-screen view is open (works with the site's Lenis smooth scroll when present)
+  function pageLock(on) { const L = window.stLenis; if (L && L.stop) on ? L.stop() : L.start(); document.documentElement.style.overflow = on ? 'hidden' : ''; }
   function open(i = -1) {
-    if (state.modal) return; lastFocus = document.activeElement;
-    root.classList.add('is-switch');
-    setTimeout(() => {
-      state.modal = true; root.classList.add('is-modal'); document.documentElement.style.overflow = 'hidden';
-      resize(); setShift(); shift.x = shift.tx; shift.y = shift.ty; const hv = homeView(); Object.assign(cur, { az: hv.az - 0.35, el: hv.el, d: hv.d * 1.12 }); cur.t.copy(hv.t); user.yaw = user.pitch = 0;
-      select(i); if (i < 0) go(homeView(), 1.8);
-      root.classList.remove('is-switch'); $('.ars-x').focus({ preventScroll: true });
-    }, 300);
+    if (state.modal || busy) return; busy = true; lastFocus = document.activeElement;
+    const r = root.getBoundingClientRect(), holder = root.parentElement;
+    holder.style.height = r.height + 'px'; pageLock(true);                       // hold the section's place in the page
+    root.style.setProperty('--ars-t', r.top + 'px'); root.style.setProperty('--ars-h', r.height + 'px');
+    root.classList.add('is-modal'); void root.offsetHeight;                     // start exactly where the section sits
+    root.classList.add('is-grow'); root.style.setProperty('--ars-t', '0px'); root.style.setProperty('--ars-h', innerHeight + 'px');
+    state.modal = true; setShift(); user.yaw = user.pitch = 0;
+    select(i); if (i < 0) go(homeView(), 1.6);                                   // the camera glides from the page view into the full view
+    setTimeout(() => { root.classList.remove('is-grow'); root.style.setProperty('--ars-h', '100%'); busy = false; $('.ars-x').focus({ preventScroll: true }); }, 1000);
   }
   function close() {
-    if (!state.modal) return; root.classList.add('is-switch');
+    if (!state.modal || busy) return; busy = true;
+    const holder = root.parentElement, ph = parseFloat(holder.style.height) || root.offsetHeight;
+    const top = Math.round(holder.getBoundingClientRect().top + scrollY), L = window.stLenis;
+    if (L && L.scrollTo) L.scrollTo(top, { immediate: true, force: true }); else scrollTo(0, top);   // behind the full view, line the page up with the section
+    root.style.setProperty('--ars-h', innerHeight + 'px'); void root.offsetHeight;
+    root.classList.add('is-grow'); root.style.setProperty('--ars-h', ph + 'px');   // shrink back into the page
+    state.modal = false; setShift(); state.active = -1; hs.forEach(h => { h.el.classList.remove('on'); h.li.classList.remove('on'); });
+    user.yaw = user.pitch = user.tyaw = user.tpitch = 0; user.zoom = user.tzoom = 1; user.mx = user.my = 0; user.drag = false;
+    go(homeView(), 1.2);
     setTimeout(() => {
-      state.modal = false; root.classList.remove('is-modal'); document.documentElement.style.overflow = '';
-      resize(); setShift(); shift.x = shift.tx; shift.y = shift.ty; state.active = -1; hs.forEach(h => { h.el.classList.remove('on'); h.li.classList.remove('on'); });
-      const hv = homeView(); Object.assign(cur, { az: hv.az, el: hv.el, d: hv.d }); cur.t.copy(hv.t); user.yaw = user.pitch = user.tyaw = user.tpitch = 0; user.zoom = user.tzoom = 1; user.mx = user.my = 0; user.drag = false; tw = 1;
-      root.classList.remove('is-switch'); if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
-    }, 300);
+      root.classList.remove('is-grow', 'is-modal'); root.style.removeProperty('--ars-t'); root.style.removeProperty('--ars-h'); holder.style.height = '';
+      pageLock(false); busy = false; if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+    }, 1000);
   }
   $('.ars-btn').addEventListener('click', () => open(-1));
   $('.ars-x').addEventListener('click', close);
@@ -382,15 +394,15 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
 
   // ---------- frame ----------
   function resize() {
-    const w = root.clientWidth, h = root.clientHeight; if (!w || !h || (w === state.w && h === state.h)) return; state.w = w; state.h = h;
+    const w = root.clientWidth, h = innerHeight; if (!w || !h || (w === state.w && h === state.h)) return; state.w = w; state.h = h; root.style.setProperty('--ars-vh', h + 'px');
     renderer.setSize(w, h, false); composer.setSize(w, h); kick(); camera.aspect = w / h; camera.updateProjectionMatrix(); setShift(); drawHead();
     if (tw >= 1 && state.active < 0) { const hv = homeView(); cur.d = hv.d; }
   }
-  new ResizeObserver(resize).observe(root);
+  new ResizeObserver(resize).observe(root); addEventListener('resize', resize);
   const v3 = new THREE.Vector3(), camDir = new THREE.Vector3();
   let last = performance.now(), raf = 0, started = false;
   // render on demand: the inline view is a still, so only redraw when the camera, headline or textures change (keeps page scrolling smooth)
-  let dirty = 3, sig = '';
+  let dirty = 3, sig = '', lastCrop = null;
   function kick() { dirty = 3; }
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -406,15 +418,17 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     camera.position.set(cur.t.x + d * Math.cos(el) * Math.sin(az), cur.t.y + d * Math.sin(el), cur.t.z + d * Math.cos(el) * Math.cos(az));
     camera.lookAt(cur.t);
     const W = state.w, H = state.h; camera.setViewOffset(W, H, shift.x * W, shift.y * H, W, H);
+    const crop = (H - root.clientHeight) / 2; if (crop !== lastCrop) { lastCrop = crop; canvas.style.transform = `translateY(${(-crop).toFixed(1)}px)`; } // canvas is window-sized and centred on the section box
+    const headTop = crop + clamp(root.clientHeight * 0.11, 72, 120);
     { // headline plane: fixed on screen, far behind the model
       const D = d + 9, vh = 2 * D * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), vw = vh * camera.aspect;
       headM.visible = headS.ok; headM.material.opacity += ((state.modal ? 0 : 1) - headM.material.opacity) * kd;
       headM.scale.set(vw * headS.w / W, vh * headS.h / H, 1);
-      if (W >= 768 && !state.modal && tw >= 1) { camera.updateMatrixWorld(); v3.set(C.x, HEAD_Y, C.z).project(camera); headS.cy = Math.max(headS.top + headS.h / 2, (1 - v3.y) / 2 * H); } // follows the mast; never higher than the default spot, so it stays clear of the top edge on short screens
-      const cy = W >= 768 && headS.cy ? headS.cy : headS.top + headS.h / 2; // phones keep the two-line headline at the top of the section
+      if (W >= 768 && !state.modal && tw >= 1) { camera.updateMatrixWorld(); v3.set(C.x, HEAD_Y, C.z).project(camera); headS.cy = Math.max(headTop + headS.h / 2, (1 - v3.y) / 2 * H); } // follows the mast; never higher than the default spot, so it stays clear of the top edge on short screens
+      const cy = W >= 768 && headS.cy ? headS.cy : headTop + headS.h / 2; // phones keep the two-line headline at the top of the section
       headM.position.set(shift.x * vw, (0.5 - cy / H) * vh - shift.y * vh, -D);
     }
-    const s = state.modal ? '' : [camera.position.x, camera.position.y, camera.position.z, shift.x, shift.y, headM.material.opacity, headM.position.y, W, H].map(v => v.toFixed(4)).join();
+    const s = state.modal ? '' : [camera.position.x, camera.position.y, camera.position.z, shift.x, shift.y, headM.material.opacity, headM.position.y, W, H, crop].map(v => v.toFixed(4)).join();
     if (state.modal || s !== sig || dirty > 0) { composer.render(dt); sig = s; if (dirty > 0) dirty--; }
     // hotspots
     camera.getWorldPosition(camDir);
@@ -423,7 +437,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
       const facing = v3.copy(camDir).sub(h.p).normalize().dot(h.nrm);
       const under = state.modal && ((x > W - 96 && y < 110) || (W < 768 ? y > H * 0.58 || y < 120 : x > W - Math.min(W * 0.36, 440) - 64));
       const vis = state.modal && facing > 0.08 && x > 10 && x < W - 10 && y > 10 && y < H - 10 && started && !(under && h !== hs[state.active]);
-      h.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; h.el.classList.toggle('vis', vis); h.el.classList.toggle('hid', !vis);
+      h.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - crop).toFixed(1)}px,0)`; h.el.classList.toggle('vis', vis); h.el.classList.toggle('hid', !vis);
     }
   }
   new IntersectionObserver(es => { state.visible = es[0].isIntersecting; cancelAnimationFrame(raf); if (state.visible) { last = performance.now(); raf = requestAnimationFrame(frame); } }, { rootMargin: '200px' }).observe(root);
