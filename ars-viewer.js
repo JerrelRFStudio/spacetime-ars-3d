@@ -345,13 +345,14 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     go(i < 0 ? homeView() : hsView(hs[i]), 1.6);
   }
   function setShift() { const a = state.w / Math.max(1, state.h); shift.tx = state.modal && a > 1 ? 0.21 : 0; shift.ty = state.modal && a <= 1 ? 0.2 : (!state.modal ? 0.05 : 0); }
-  let lastFocus = null, busy = false;
+  let lastFocus = null, busy = false, spacer = null;
   // keep the page still while the full-screen view is open (works with the site's Lenis smooth scroll when present)
   function pageLock(on) { const L = window.stLenis; if (L && L.stop) on ? L.stop() : L.start(); document.documentElement.style.overflow = on ? 'hidden' : ''; }
   function open(i = -1) {
     if (state.modal || busy) return; busy = true; lastFocus = document.activeElement;
-    const r = root.getBoundingClientRect(), holder = root.parentElement;
-    holder.style.height = r.height + 'px'; pageLock(true);                       // hold the section's place in the page
+    const r = root.getBoundingClientRect();
+    spacer = document.createElement('div'); spacer.setAttribute('aria-hidden', 'true'); spacer.style.height = r.height + 'px';
+    root.parentNode.insertBefore(spacer, root); pageLock(true);                  // a placeholder holds the section's place in the page
     root.style.setProperty('--ars-t', r.top + 'px'); root.style.setProperty('--ars-h', r.height + 'px');
     root.classList.add('is-modal'); void root.offsetHeight;                     // start exactly where the section sits
     root.classList.add('is-grow'); root.style.setProperty('--ars-t', '0px'); root.style.setProperty('--ars-h', innerHeight + 'px');
@@ -361,8 +362,8 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
   }
   function close() {
     if (!state.modal || busy) return; busy = true;
-    const holder = root.parentElement, ph = parseFloat(holder.style.height) || root.offsetHeight;
-    const top = Math.round(holder.getBoundingClientRect().top + scrollY), L = window.stLenis;
+    const ph = spacer ? spacer.offsetHeight : root.offsetHeight;
+    const top = Math.round((spacer || root).getBoundingClientRect().top + scrollY), L = window.stLenis;
     const align = () => { scrollTo(0, top); if (L && L.scrollTo) L.scrollTo(top, { immediate: true, force: true }); };
     align();                                                                         // behind the full view, line the page up with the section
     root.classList.add('is-closing');
@@ -372,7 +373,7 @@ float arsN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
     user.yaw = user.pitch = user.tyaw = user.tpitch = 0; user.zoom = user.tzoom = 1; user.mx = user.my = 0; user.drag = false;
     go(homeView(), 1.2);
     setTimeout(() => {
-      root.classList.remove('is-grow', 'is-modal', 'is-closing'); root.style.removeProperty('--ars-t'); root.style.removeProperty('--ars-h'); holder.style.height = '';
+      root.classList.remove('is-grow', 'is-modal', 'is-closing'); root.style.removeProperty('--ars-t'); root.style.removeProperty('--ars-h'); if (spacer) { spacer.remove(); spacer = null; }
       pageLock(false); align(); busy = false; if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
     }, 1000);
   }
